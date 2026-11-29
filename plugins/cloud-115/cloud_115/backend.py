@@ -480,6 +480,17 @@ class Pan115(dv.DriveBackend):
 
     # ------------------------------------------------------------------ 删除与文件
 
+    async def receive_share(
+        self,
+        account: dv.DriveAccount,
+        share_url: str,
+        receive_code: str = "",
+        dir_id: str = "0",
+    ) -> dict[str, Any]:
+        return await self._api.receive_share(
+            self._cookies(account), share_url, receive_code=receive_code, dir_id=dir_id
+        )
+
     async def delete(self, account: dv.DriveAccount, remote_ids: list[str]) -> None:
         cookies = self._cookies(account)
         if not remote_ids:

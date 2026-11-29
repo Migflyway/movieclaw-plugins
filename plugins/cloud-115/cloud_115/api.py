@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
@@ -292,6 +293,76 @@ class Api115:
         if not items:
             raise dv.NotFound("115 上没有这个文件，或文件已进回收站")
         return items
+
+    async def receive_share(
+        self,
+        cookies: dict[str, str],
+        share_url: str,
+        receive_code: str = "",
+        dir_id: str = "0",
+    ) -> dict[str, Any]:
+        """读取分享根目录并逐项转存；每一页与每项都经 115 请求出口限速。"""
+        try:
+            parsed = urlsplit(share_url.strip())
+        except ValueError as exc:
+            raise dv.NotFound("115 分享链接格式不正确") from exc
+        host = (parsed.hostname or "").lower()
+        if host not in {"115.com", "www.115.com", "115cdn.com", "www.115cdn.com"}:
+            raise dv.NotFound("这不是受支持的 115 分享链接")
+        parts = [part for part in parsed.path.split("/") if part]
+        if len(parts) < 2 or parts[-2] != "s":
+            raise dv.NotFound("115 分享链接格式不正确")
+        share_code = parts[-1]
+        query = parse_qs(parsed.query)
+        code = receive_code.strip() or (query.get("password") or query.get("receive_code") or [""])[0]
+
+        offset = 0
+        page_size = 1000
+        received: list[str] = []
+        names: list[str] = []
+        while True:
+            response = await self._json(
+                "GET",
+                "https://webapi.115.com/share/snap",
+                cookies=cookies,
+                params={
+                    "share_code": share_code,
+                    "receive_code": code,
+                    "cid": 0,
+                    "limit": page_size,
+                    "offset": offset,
+                    "asc": 1,
+                    "o": "",
+                },
+            )
+            data = response.get("data") or {}
+            items = data.get("list") or []
+            if offset == 0 and not items:
+                raise dv.NotFound("115 分享已失效、访问码不正确或分享中没有资源")
+            for item in items:
+                remote_id = item.get("fid") or item.get("cid")
+                if remote_id in (None, "", 0, "0"):
+                    raise dv.ApiChanged("115 分享目录中有项目缺少文件 id")
+                await self._json(
+                    "POST",
+                    "https://webapi.115.com/share/receive",
+                    cookies=cookies,
+                    data={
+                        "share_code": share_code,
+                        "receive_code": code,
+                        "file_id": str(remote_id),
+                        "cid": dir_id,
+                    },
+                )
+                received.append(str(remote_id))
+                name = item.get("fn") or item.get("file_name") or item.get("n")
+                if name:
+                    names.append(str(name))
+            count = int(data.get("count") or 0)
+            offset += len(items)
+            if not items or offset >= count or len(items) < page_size:
+                break
+        return {"received": len(received), "names": names}
 
     # ------------------------------------------------------------------ 上传
 

@@ -1,18 +1,18 @@
 [plugin]
 id = "cloud-115"
 title = "115 网盘"
-version = "0.1.0-beta.3"
+version = "0.1.0-beta.4"
 entry = "cloud_115"
 runtime = "process"
 sdk = "^1.0"
-description = "把 115 网盘接进媒体库：扫码或浏览器 Cookie 登录，纳管已有文件夹、秒传与分片续传上传、取直链播放"
+description = "115 网盘后端；用户订阅作品时，按影巢资源备份匹配并自动转存分享"
 
 [requires]
-"drive-backends" = "^1.4"
+"drive-backends" = "^1.8"
+"host-ops" = "^1.0"
+"plugin-data" = "^1.0"
+"subscription.created" = "^2.0"
 
 [permissions]
 network = true
-operations = []
-
-[dependencies]
-lock = "requirements.lock"
+operations = ["drives.accounts.list", "drives.accounts.receive_share"]
